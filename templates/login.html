@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AI FORENSIC | Secure Access</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: Arial, sans-serif;
+            color: white;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* ── Full-screen emblem background ── */
+        .bg-image {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+
+    object-fit: fill;
+    object-position: center;
+
+    filter: blur(6px) brightness(0.25) saturate(0.8);
+
+    /* Don't zoom further */
+    transform: scale(1);
+
+    z-index: 0;
+}
+
+        /* Dark gradient overlay for depth */
+        .bg-overlay {
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(circle at center, rgba(5,15,30,0.55) 0%, rgba(2,5,12,0.82) 100%);
+            z-index: 1;
+        }
+
+        /* Subtle cyan grid on top */
+        .bg-grid {
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(0, 200, 255, 0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 200, 255, 0.04) 1px, transparent 1px);
+            background-size: 40px 40px;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        /* ── Login card ── */
+        .login-container {
+            width: 420px;
+            padding: 35px;
+            background: rgba(12, 19, 31, 0.92);
+            border: 1px solid rgba(0, 220, 255, 0.35);
+            border-radius: 20px;
+            box-shadow:
+                0 0 40px rgba(0, 180, 255, 0.18),
+                inset 0 0 30px rgba(0, 180, 255, 0.03);
+            position: relative;
+            z-index: 10;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        /* Emblem watermark inside card */
+        .card-emblem {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 220px;
+            opacity: 0.04;
+            pointer-events: none;
+            user-select: none;
+            z-index: 0;
+        }
+
+        /* All card children above watermark */
+        .login-container > *:not(.card-emblem) {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ── Scanner ── */
+        .scanner {
+            width: 110px;
+            height: 110px;
+            margin: auto;
+            border-radius: 50%;
+            border: 2px solid #00d9ff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            box-shadow: 0 0 25px rgba(0, 217, 255, 0.35);
+        }
+
+        .scanner::before {
+            content: "";
+            width: 75px;
+            height: 75px;
+            border: 1px dashed #00d9ff;
+            border-radius: 50%;
+        }
+
+        .scanner::after {
+            content: "";
+            position: absolute;
+            width: 100%;
+            height: 2px;
+            background: #00d9ff;
+            box-shadow: 0 0 12px #00d9ff;
+            animation: scan 2s infinite;
+        }
+
+        @keyframes scan {
+            0%, 100% { top: 15px; }
+            50%       { top: 93px; }
+        }
+
+        h1 {
+            text-align: center;
+            margin: 25px 0 5px;
+            letter-spacing: 5px;
+            font-size: 25px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #7893a8;
+            font-size: 12px;
+            letter-spacing: 2px;
+            margin-bottom: 30px;
+        }
+
+        .status {
+            text-align: center;
+            color: #00e6a8;
+            font-size: 11px;
+            margin-bottom: 25px;
+        }
+
+        .status span {
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            background: #00e6a8;
+            border-radius: 50%;
+            margin-right: 7px;
+            box-shadow: 0 0 10px #00e6a8;
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { box-shadow: 0 0 10px #00e6a8; }
+            50%       { box-shadow: 0 0 18px #00e6a8, 0 0 30px rgba(0,230,168,0.4); }
+        }
+
+        label {
+            display: block;
+            color: #8ba4b7;
+            font-size: 12px;
+            margin-bottom: 7px;
+            letter-spacing: 1px;
+        }
+
+        input {
+            width: 100%;
+            padding: 14px;
+            margin-bottom: 18px;
+            background: #0a111c;
+            border: 1px solid #263b4b;
+            border-radius: 8px;
+            color: white;
+            outline: none;
+            transition: 0.3s;
+            font-size: 14px;
+        }
+
+        input:focus {
+            border-color: #00d9ff;
+            box-shadow: 0 0 12px rgba(0, 217, 255, 0.15);
+        }
+
+        input::placeholder {
+            color: rgba(255,255,255,0.2);
+        }
+
+        .login-btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            background: linear-gradient(90deg, #007ea7, #00c6ff);
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+            letter-spacing: 2px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .login-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 20px rgba(0, 200, 255, 0.4);
+        }
+
+        /* Flask flash error messages */
+        .flash-error {
+            color: #ff6b6b;
+            background: rgba(255, 107, 107, 0.08);
+            border: 1px solid rgba(255, 107, 107, 0.3);
+            border-radius: 6px;
+            padding: 10px 14px;
+            text-align: center;
+            font-size: 12px;
+            margin-bottom: 18px;
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 25px;
+            color: #526575;
+            font-size: 10px;
+            letter-spacing: 1px;
+        }
+
+        .case-id {
+            text-align: center;
+            color: #456477;
+            font-size: 10px;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Layered background -->
+    <img class="bg-image"
+         src="{{ url_for('static', filename='emblem.jpg') }}"
+         alt="">
+    <div class="bg-overlay"></div>
+    <div class="bg-grid"></div>
+
+    <div class="login-container">
+
+        <!-- Faint emblem watermark inside card -->
+        <img class="card-emblem"
+             src="{{ url_for('static', filename='emblem.jpg') }}"
+             alt="">
+
+        <div class="scanner"></div>
+
+        <h1>AI FORENSIC</h1>
+
+        <div class="subtitle">
+            INTELLIGENT FACE ANALYSIS SYSTEM
+        </div>
+
+        <div class="status">
+            <span></span>
+            FORENSIC SYSTEM ONLINE
+        </div>
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for msg in messages %}
+                    <div class="flash-error">⚠ {{ msg }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <form method="POST" action="/login">
+
+            <label>INVESTIGATOR ID</label>
+
+            <input
+                type="text"
+                id="username"
+                name="username"
+                placeholder="Enter investigator ID"
+                autocomplete="username"
+                required
+            >
+
+            <label>SECURITY KEY</label>
+
+            <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Enter security key"
+                autocomplete="current-password"
+                required
+            >
+
+            <button class="login-btn" type="submit">
+                AUTHENTICATE
+            </button>
+
+        </form>
+
+        <div class="case-id">
+            CASE SYSTEM // SECURE NODE 07
+        </div>
+
+        <div class="footer">
+            AI FORENSIC INVESTIGATION PLATFORM
+        </div>
+
+    </div>
+
+</body>
+</html>

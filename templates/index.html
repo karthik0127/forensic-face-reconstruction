@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI-Powered Verbal-to-Visual Forensic Face Reconstruction</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+    <!-- Puter.js -->
+    <script src="https://js.puter.com/v2/"></script>
+</head>
+
+<body>
+<div class="container">
+
+    <!-- HEADER -->
+    <header>
+        <div>
+            <h1>AI Forensic Matcher</h1>
+
+            <div class="engine-badge">
+                <span>Engine:</span>
+                <select id="engine-selector">
+                    <option value="puter">Puter.js (Cloud)</option>
+                    <option value="agnes">Agnes AI (API)</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:12px;">
+            <div id="ai-status-tag" class="mode-tag">
+                {% if ai_mode %}
+                    AI Precision: High
+                {% else %}
+                    AI Precision: Basic
+                {% endif %}
+            </div>
+
+            <a href="/logout"
+               style="
+                   display: inline-flex;
+                   align-items: center;
+                   gap: 6px;
+                   padding: 7px 16px;
+                   background: rgba(255,60,60,0.12);
+                   border: 1px solid rgba(255,80,80,0.4);
+                   border-radius: 8px;
+                   color: #ff8080;
+                   font-size: 12px;
+                   font-weight: bold;
+                   letter-spacing: 1.5px;
+                   text-decoration: none;
+                   transition: 0.25s;
+                   white-space: nowrap;
+               "
+               onmouseover="this.style.background='rgba(255,60,60,0.22)';this.style.boxShadow='0 0 12px rgba(255,80,80,0.3)'"
+               onmouseout="this.style.background='rgba(255,60,60,0.12)';this.style.boxShadow='none'"
+            >
+                ⏻ LOGOUT
+            </a>
+        </div>
+    </header>
+
+    <!-- STEP 1 -->
+    <div class="section">
+        <h3>01. Identity Parameters</h3>
+
+        <div class="input-group">
+            <!-- Input wrapper with inline mic icon -->
+            <div class="voice-input-wrapper">
+                <input type="text" id="description-input"
+                       placeholder="Enter description or use 🎤 to speak…">
+
+                <!-- Mic button sits inside the input, bottom-right corner -->
+                <button type="button" id="mic-btn" class="mic-btn" title="Click to speak">
+                    <svg id="mic-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
+                         fill="currentColor" width="16" height="16">
+                        <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm0 2a2
+                                 2 0 0 0-2 2v6a2 2 0 0 0 4 0V5a2 2 0 0 0-2-2zm-1 15.93V21h2v-2.07A8
+                                 8 0 0 0 20 11h-2a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.93z"/>
+                    </svg>
+                </button>
+
+                <!-- Live transcript badge shown while listening -->
+                <span id="voice-hint" class="voice-hint" style="display:none;">🎙 Listening…</span>
+            </div>
+
+            <button id="generate-btn">Generate Face</button>
+        </div>
+
+        <!-- Voice not supported notice (hidden by default) -->
+        <p id="voice-unsupported" style="display:none; color:#ef4444; font-size:0.8rem; margin-top:8px;">
+            ⚠ Voice typing is not supported in this browser. Please type manually.
+        </p>
+
+        <p id="generating-msg" class="loading-text" style="display:none;">
+            Generating face using AI...
+        </p>
+    </div>
+
+    <!-- STEP 2 -->
+    <div class="section" id="generated-section" style="display:none;">
+        <h3>02. Reconstructed Identity</h3>
+
+        <div class="generated-card">
+            <img id="generated-img" src="" alt="Generated Face">
+
+            <button id="match-btn">🔍 Run Forensic Comparison</button>
+        </div>
+
+        <p id="matching-msg" class="loading-text" style="display:none;">
+            Matching faces...
+        </p>
+    </div>
+
+    <!-- STEP 3 -->
+    <div class="section" id="result-section" style="display:none;">
+        <h3>03. Analysis Results</h3>
+
+        <div id="match-status"></div>
+
+        <div id="matches-grid"></div>
+
+        <div id="no-matches-msg" style="display:none;">
+            No matches found.
+        </div>
+    </div>
+
+</div>
+
+<script>
+/* ---------------- SETUP ---------------- */
+
+// safer Jinja handling
+const aiMode = {{ ai_mode | default(false) | tojson }};
+
+const statusTag = document.getElementById('ai-status-tag');
+
+if (aiMode) {
+    statusTag.style.color = "green";
+} else {
+    statusTag.style.color = "orange";
+}
+
+let currentFilename = null;
+
+/* ---------------- ELEMENTS ---------------- */
+
+const input = document.getElementById('description-input');
+const generateBtn = document.getElementById('generate-btn');
+const matchBtn = document.getElementById('match-btn');
+
+const generatingMsg = document.getElementById('generating-msg');
+const matchingMsg = document.getElementById('matching-msg');
+
+const generatedSection = document.getElementById('generated-section');
+const resultSection = document.getElementById('result-section');
+
+const generatedImg = document.getElementById('generated-img');
+const matchStatus = document.getElementById('match-status');
+const matchesGrid = document.getElementById('matches-grid');
+const noMatchesMsg = document.getElementById('no-matches-msg');
+
+/* ---------------- UTIL ---------------- */
+
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function imageToBase64(img) {
+    await sleep(500); // ensure image loads
+
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0);
+
+    return canvas.toDataURL("image/jpeg");
+}
+
+/* ---------------- GENERATE ---------------- */
+
+generateBtn.onclick = async () => {
+    const description = input.value.trim();
+
+    if (!description) {
+        alert("Enter description");
+        return;
+    }
+
+    generateBtn.disabled = true;
+    generateBtn.innerText = "Generating...";
+    generatingMsg.style.display = "block";
+
+    try {
+        if (document.getElementById('engine-selector').value === "puter") {
+
+            const prompt = `realistic face, ${description}, forensic style`;
+
+            // Use test mode to avoid model availability issues
+            const img = await puter.ai.txt2img(prompt, true);
+
+            if (!img) throw new Error("Image generation failed");
+
+            generatedImg.src = img.src;
+
+            const base64 = await imageToBase64(img);
+
+            const res = await fetch("/save-generated", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({image: base64})
+            });
+
+            const data = await res.json();
+            currentFilename = data.filename;
+
+        } else { // use Agnes AI
+            const res = await fetch("/generate", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({description})
+            });
+
+            const data = await res.json();
+            if (!data.success && data.error) {
+                throw new Error(data.error);
+            }
+            currentFilename = data.filename;
+
+            generatedImg.src = `/generated/${currentFilename}`;
+        }
+
+        generatedSection.style.display = "block";
+
+    } catch (err) {
+        alert("Error: " + err.message);
+    }
+
+    generatingMsg.style.display = "none";
+    generateBtn.disabled = false;
+    generateBtn.innerText = "Generate Face";
+};
+
+/* ---------------- MATCH ---------------- */
+
+matchBtn.onclick = async () => {
+
+    if (!currentFilename) return;
+
+    matchBtn.disabled = true;
+    matchingMsg.style.display = "block";
+
+    try {
+        const res = await fetch("/match", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({filename: currentFilename})
+        });
+
+        const data = await res.json();
+
+        resultSection.style.display = "block";
+
+        matchStatus.innerText = data.match_found ? "MATCH FOUND" : "NO MATCH";
+
+        matchesGrid.innerHTML = "";
+
+        if (data.matches?.length > 0) {
+
+            data.matches.forEach(m => {
+                const div = document.createElement("div");
+
+                div.innerHTML = `
+                    <img src="/database/${m.filename}" width="100">
+                    <p>${m.filename}</p>
+                    <p>${(m.score * 100).toFixed(1)}%</p>
+                `;
+
+                matchesGrid.appendChild(div);
+            });
+
+        } else {
+            noMatchesMsg.style.display = "block";
+        }
+
+    } catch (err) {
+        alert("Match error: " + err.message);
+    }
+
+    matchingMsg.style.display = "none";
+    matchBtn.disabled = false;
+};
+
+/* ---------------- VOICE TYPING ---------------- */
+
+const micBtn          = document.getElementById('mic-btn');
+const voiceHint       = document.getElementById('voice-hint');
+const voiceUnsupported = document.getElementById('voice-unsupported');
+
+const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (!SpeechRecognition) {
+    // Browser does not support Web Speech API
+    micBtn.style.display = 'none';
+    voiceUnsupported.style.display = 'block';
+} else {
+
+    const recognition = new SpeechRecognition();
+    recognition.lang        = 'en-US';
+    recognition.interimResults = true;   // show partial results as you speak
+    recognition.maxAlternatives = 1;
+    recognition.continuous  = false;     // stop after natural pause
+
+    let isListening = false;
+
+    // ── Toggle on mic click ──
+    micBtn.addEventListener('click', () => {
+        if (isListening) {
+            recognition.stop();
+        } else {
+            recognition.start();
+        }
+    });
+
+    // ── Recognition started ──
+    recognition.onstart = () => {
+        isListening = true;
+        micBtn.classList.add('listening');
+        voiceHint.style.display = 'inline';
+        input.placeholder = 'Speak now…';
+    };
+
+    // ── Live / partial results ──
+    recognition.onresult = (event) => {
+        let interim = '';
+        let finalText = '';
+
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+                finalText += transcript;
+            } else {
+                interim += transcript;
+            }
+        }
+
+        // Show partial text as the user speaks; append final on end
+        if (finalText) {
+            // Append to whatever was already typed (manual text preserved)
+            const existing = input.value.trim();
+            input.value = existing ? existing + ' ' + finalText : finalText;
+        } else if (interim) {
+            // Briefly show interim in the placeholder area via a data attribute trick
+            input.setAttribute('data-interim', interim);
+            input.placeholder = interim;
+        }
+    };
+
+    // ── Recognition ended ──
+    recognition.onend = () => {
+        isListening = false;
+        micBtn.classList.remove('listening');
+        voiceHint.style.display = 'none';
+        input.placeholder = 'Enter description or use 🎤 to speak…';
+        input.removeAttribute('data-interim');
+    };
+
+    // ── Error handling ──
+    recognition.onerror = (event) => {
+        isListening = false;
+        micBtn.classList.remove('listening');
+        voiceHint.style.display = 'none';
+        input.placeholder = 'Enter description or use 🎤 to speak…';
+
+        if (event.error === 'not-allowed') {
+            alert('Microphone access denied. Please allow microphone permission in your browser.');
+        } else if (event.error !== 'no-speech') {
+            console.warn('Speech recognition error:', event.error);
+        }
+    };
+}
+
+</script>
+</body>
+</html>
